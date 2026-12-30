@@ -1,0 +1,7 @@
+ml_model/model.pkl
+ml_model/data/
+backend/database/*.db
+backend/database/*.db-shm
+backend/database/*.db-wal
+docs/
+*.ps1

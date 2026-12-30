@@ -6,6 +6,10 @@ __pycache__/
 .venv/
 venv/
 
+# ML runtime artifacts (auto-trained on first run / Vercel cold start)
+ml_model/model.pkl
+ml_model/data/*.csv
+
 # Database & local env
 *.db
 *.db-shm
