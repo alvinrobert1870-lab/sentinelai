@@ -11,6 +11,8 @@ import {
   ChevronDown,
   Loader2,
   Cpu,
+  Menu,
+  X,
 } from 'lucide-react';
 import { api } from '../services/api';
 
@@ -34,6 +36,7 @@ const QUICK_SCENARIOS = [
 export default function Layout({ children, health, onGlobalRefresh, notify }) {
   const [simOpen, setSimOpen] = useState(false);
   const [simulating, setSimulating] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const navigate = useNavigate();
 
   const triggerScenario = async (scenarioId) => {
@@ -63,7 +66,16 @@ export default function Layout({ children, health, onGlobalRefresh, notify }) {
   return (
     <div className="flex min-h-screen bg-obsidian soc-grid-bg text-slate-100">
       {/* Persistent Sidebar */}
-      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r border-slate-800/80 bg-surface/95 backdrop-blur">
+      {/* Mobile backdrop */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-30 bg-black/60 md:hidden" onClick={() => setMobileNavOpen(false)} />
+      )}
+
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 flex h-screen w-60 shrink-0 flex-col border-r border-slate-800/80 bg-surface/95 backdrop-blur transition-transform duration-200 md:sticky md:top-0 md:translate-x-0 ${
+          mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
         <div className="flex items-center gap-2.5 border-b border-slate-800/80 px-5 py-4">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-cyan-500/40 bg-cyan-500/15 text-cyan-400">
             <ShieldCheck className="h-5 w-5" />
@@ -88,6 +100,7 @@ export default function Layout({ children, health, onGlobalRefresh, notify }) {
               key={to}
               to={to}
               end={end}
+              onClick={() => setMobileNavOpen(false)}
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all ${
                   isActive
@@ -136,9 +149,16 @@ export default function Layout({ children, health, onGlobalRefresh, notify }) {
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Utility Bar */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-800/80 bg-obsidian/85 px-6 backdrop-blur">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-800/80 bg-obsidian/85 px-4 backdrop-blur md:px-6">
           <div className="flex items-center gap-3 text-xs text-slate-400">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
+            <button
+              onClick={() => setMobileNavOpen((v) => !v)}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 bg-surface text-slate-200 md:hidden"
+              aria-label="Toggle navigation"
+            >
+              {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
+            <span className="hidden items-center gap-1.5 rounded-full border border-emerald-500/30 sm:inline-flex bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
               Telemetry Active
             </span>
@@ -184,7 +204,7 @@ export default function Layout({ children, health, onGlobalRefresh, notify }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-6">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 p-4 md:p-6">{children}</main>
       </div>
     </div>
   );

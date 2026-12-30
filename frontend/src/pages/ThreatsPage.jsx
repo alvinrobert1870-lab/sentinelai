@@ -242,7 +242,7 @@ export default function ThreatsPage({ refreshKey, onGlobalRefresh, notify }) {
               <div key={det.id} className="overflow-hidden rounded-lg border border-slate-800 bg-obsidian/60">
                 <button
                   onClick={() => setExpandedId(open ? null : det.id)}
-                  className="grid w-full grid-cols-12 items-center gap-2 px-4 py-3 text-left text-xs transition hover:bg-slate-800/40"
+                  className="grid w-full grid-cols-2 items-center gap-2 px-4 py-3 text-left text-xs transition hover:bg-slate-800/40 md:grid-cols-12"
                 >
                   <span className="col-span-2 font-mono text-[11px] text-slate-400">{formatTime(det.timestamp)}</span>
                   <span className="col-span-2 font-mono font-medium text-slate-100">{det.device_id}</span>
