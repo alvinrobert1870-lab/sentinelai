@@ -1,0 +1,200 @@
+{
+  "model_version": "sentinel-ml-1.0.0",
+  "trained_at": "2026-12-30T15:58:17.064296+00:00",
+  "dataset_name": "network_traffic.csv",
+  "dataset_type": "Synthetic CIC-IDS2017-style",
+  "total_samples": 6000,
+  "train_samples": 4800,
+  "test_samples": 1200,
+  "classes": [
+    "BENIGN",
+    "DDoS",
+    "PortScan",
+    "BruteForce",
+    "DataExfiltration",
+    "Botnet"
+  ],
+  "class_distribution": {
+    "BENIGN": 3198,
+    "DDoS": 639,
+    "PortScan": 597,
+    "BruteForce": 554,
+    "DataExfiltration": 551,
+    "Botnet": 461
+  },
+  "random_forest": {
+    "accuracy": 0.9783,
+    "precision_weighted": 0.9785,
+    "recall_weighted": 0.9783,
+    "f1_weighted": 0.9784,
+    "per_class": {
+      "BENIGN": {
+        "precision": 0.9875,
+        "recall": 0.9859,
+        "f1": 0.9867,
+        "support": 640
+      },
+      "DDoS": {
+        "precision": 0.9542,
+        "recall": 0.9766,
+        "f1": 0.9653,
+        "support": 128
+      },
+      "PortScan": {
+        "precision": 0.9746,
+        "recall": 0.9664,
+        "f1": 0.9705,
+        "support": 119
+      },
+      "BruteForce": {
+        "precision": 0.9646,
+        "recall": 0.982,
+        "f1": 0.9732,
+        "support": 111
+      },
+      "DataExfiltration": {
+        "precision": 0.9907,
+        "recall": 0.9636,
+        "f1": 0.977,
+        "support": 110
+      },
+      "Botnet": {
+        "precision": 0.9565,
+        "recall": 0.9565,
+        "f1": 0.9565,
+        "support": 92
+      }
+    },
+    "confusion_matrix": [
+      [
+        631,
+        2,
+        1,
+        3,
+        1,
+        2
+      ],
+      [
+        2,
+        125,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        1,
+        115,
+        0,
+        0,
+        2
+      ],
+      [
+        1,
+        1,
+        0,
+        109,
+        0,
+        0
+      ],
+      [
+        1,
+        2,
+        1,
+        0,
+        106,
+        0
+      ],
+      [
+        3,
+        0,
+        0,
+        1,
+        0,
+        88
+      ]
+    ],
+    "feature_importances": [
+      {
+        "feature": "total_fwd_packets",
+        "label": "Outbound Packets",
+        "importance": 0.1482
+      },
+      {
+        "feature": "failed_logins",
+        "label": "Failed Login Attempts",
+        "importance": 0.1476
+      },
+      {
+        "feature": "flow_packets_per_sec",
+        "label": "Packet Rate (pkt/s)",
+        "importance": 0.1174
+      },
+      {
+        "feature": "connection_freq",
+        "label": "Connections / min",
+        "importance": 0.1152
+      },
+      {
+        "feature": "total_bytes_out",
+        "label": "Outbound Data (MB)",
+        "importance": 0.103
+      },
+      {
+        "feature": "unique_dst_ips",
+        "label": "Unique Dest IPs",
+        "importance": 0.099
+      },
+      {
+        "feature": "flow_duration",
+        "label": "Flow Duration (s)",
+        "importance": 0.0734
+      },
+      {
+        "feature": "avg_packet_size",
+        "label": "Avg Packet Size (B)",
+        "importance": 0.0552
+      },
+      {
+        "feature": "total_bytes_in",
+        "label": "Inbound Data (MB)",
+        "importance": 0.0527
+      },
+      {
+        "feature": "flow_bytes_per_sec",
+        "label": "Transfer Rate (KB/s)",
+        "importance": 0.0406
+      },
+      {
+        "feature": "total_bwd_packets",
+        "label": "Inbound Packets",
+        "importance": 0.0272
+      },
+      {
+        "feature": "dst_port",
+        "label": "Destination Port",
+        "importance": 0.0108
+      },
+      {
+        "feature": "external_ip_flag",
+        "label": "External Destination",
+        "importance": 0.0078
+      },
+      {
+        "feature": "off_hours_flag",
+        "label": "Off-Hours Activity",
+        "importance": 0.0019
+      }
+    ]
+  },
+  "isolation_forest": {
+    "roc_auc": 0.9849,
+    "anomaly_detection_rate": 0.9857,
+    "precision": 0.9404,
+    "f1": 0.9625,
+    "false_positive_rate": 0.0547,
+    "benign_score_p05": -0.0,
+    "benign_score_median": 0.10814
+  }
+}
