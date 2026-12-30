@@ -7,4 +7,3 @@ scikit-learn>=1.5.0
 joblib>=1.4.0
 requests>=2.31.0
 python-multipart>=0.0.9
-API KEY*.txt
