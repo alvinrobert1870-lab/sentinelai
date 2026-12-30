@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "echo Skipping duplicate top-level install",
   "buildCommand": "npm install --prefix frontend && npm run build --prefix frontend",
   "functions": {
     "api/index.py": {
