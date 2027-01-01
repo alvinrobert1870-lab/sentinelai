@@ -1,28 +1,34 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  ShieldAlert,
   Ban,
-  UserX,
   CheckCircle2,
   ClipboardList,
-  Unlock,
+  Clock,
+  Search,
+  ShieldAlert,
   ShieldCheck,
+  Unlock,
+  UserX,
 } from 'lucide-react';
 import { api, formatDateTime } from '../services/api';
 import {
-  StatCard,
-  SeverityBadge,
-  StatusBadge,
-  RiskScorePill,
-  LoadingState,
-  ErrorBanner,
   EmptyState,
+  ErrorBanner,
+  LoadingState,
+  PageHeader,
+  RiskScorePill,
+  SeverityBadge,
+  StatCard,
+  StatusBadge,
 } from '../components/ui';
 
 export default function ResponsePage({ refreshKey, onGlobalRefresh, notify }) {
   const [state, setState] = useState(null);
   const [tab, setTab] = useState('incidents');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [search, setSearch] = useState('');
+  const [selectedId, setSelectedId] = useState(null);
   const [busy, setBusy] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -33,12 +39,15 @@ export default function ResponsePage({ refreshKey, onGlobalRefresh, notify }) {
       setError('');
       const res = await api.responseState();
       setState(res);
+      if (!selectedId && res.incidents?.length > 0) {
+        setSelectedId(res.incidents[0].id);
+      }
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedId]);
 
   useEffect(() => {
     load();
@@ -58,157 +67,291 @@ export default function ResponsePage({ refreshKey, onGlobalRefresh, notify }) {
     }
   };
 
-  if (loading && !state) return <LoadingState label="Loading response centre..." />;
+  const { incidents = [], blocked_ips = [], quarantined_devices = [], restricted_sessions = [], audit_logs = [] } =
+    state || {};
+
+  const filteredIncidents = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return incidents.filter((inc) => {
+      if (statusFilter && inc.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        inc.device_id?.toLowerCase().includes(q) ||
+        inc.attack_category?.toLowerCase().includes(q) ||
+        inc.src_ip?.toLowerCase().includes(q) ||
+        inc.dst_ip?.toLowerCase().includes(q) ||
+        String(inc.id).includes(q)
+      );
+    });
+  }, [incidents, statusFilter, search]);
+
+  if (loading && !state) return <LoadingState label="Loading incident queue..." />;
   if (error && !state) return <ErrorBanner message={error} onRetry={load} />;
 
-  const { incidents = [], blocked_ips = [], quarantined_devices = [], restricted_sessions = [], audit_logs = [] } =
-    state;
   const activeIncidents = incidents.filter((i) => i.status === 'open' || i.status === 'under_investigation');
+  const selectedIncident = incidents.find((i) => i.id === selectedId) || filteredIncidents[0] || null;
+  const incidentTimeline = selectedIncident
+    ? audit_logs.filter((l) => l.incident_id === selectedIncident.id)
+    : [];
 
   const tabs = [
-    { id: 'incidents', label: `Incidents (${incidents.length})` },
+    { id: 'incidents', label: `Incident Queue (${incidents.length})` },
     { id: 'quarantined', label: `Quarantined (${quarantined_devices.length})` },
     { id: 'blocked', label: `Blocked IPs (${blocked_ips.length})` },
     { id: 'restricted', label: `Restricted Sessions (${restricted_sessions.length})` },
-    { id: 'audit', label: `Audit Logs (${audit_logs.length})` },
+    { id: 'audit', label: `Audit Log (${audit_logs.length})` },
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">Response Centre</h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Simulated incident containment, firewall IP blocking, device quarantine, and immutable security audit log.
-          </p>
-        </div>
-        <span className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 font-mono text-[11px] font-medium text-amber-300">
-          Simulation Mode • No Real Firewall Changes
-        </span>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Incidents & Response"
+        subtitle="Prioritized incident queue, evidence timeline, and simulated containment controls."
+        badge={
+          <span className="rounded border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-300">
+            SIMULATED CONTAINMENT · NO REAL FIREWALL CHANGES
+          </span>
+        }
+      />
 
       {error && <ErrorBanner message={error} onRetry={load} />}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard title="Active Incidents" value={activeIncidents.length} subtitle="Open / under investigation" icon={ShieldAlert} accent="rose" />
-        <StatCard title="Quarantined Devices" value={quarantined_devices.length} subtitle="Isolated from simulation" icon={ShieldCheck} accent="amber" />
-        <StatCard title="Blocked IPs" value={blocked_ips.length} subtitle="Simulated firewall rules" icon={Ban} accent="cyan" />
-        <StatCard title="Restricted Sessions" value={restricted_sessions.length} subtitle="Step-up verification enforced" icon={UserX} accent="violet" />
+        <StatCard title="Quarantined Devices" value={quarantined_devices.length} subtitle="Isolated in simulation" icon={ShieldCheck} accent="amber" />
+        <StatCard title="Blocked IPs" value={blocked_ips.length} subtitle="Simulated denylist rules" icon={Ban} accent="blue" />
+        <StatCard title="Restricted Sessions" value={restricted_sessions.length} subtitle="Step-up auth enforced" icon={UserX} accent="violet" />
       </div>
 
-      {/* Tabs */}
-      <div className="soc-panel rounded-xl p-5">
-        <div className="mb-4 flex flex-wrap gap-2 border-b border-slate-800 pb-3">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
-                tab === t.id
-                  ? 'border border-cyan-500/40 bg-cyan-500/15 text-cyan-200'
-                  : 'border border-transparent text-slate-400 hover:bg-slate-800 hover:text-slate-200'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+      {/* Main Workspace */}
+      <div className="soc-panel rounded-md p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#26364B] pb-3">
+          <div className="flex flex-wrap gap-1.5">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                className={`rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+                  tab === t.id
+                    ? 'border border-[#3B82F6]/40 bg-[#3B82F6]/15 text-white'
+                    : 'border border-transparent text-slate-400 hover:bg-[#16243A] hover:text-slate-200'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {tab === 'incidents' && (
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search queue..."
+                  className="h-7 w-44 rounded border border-[#26364B] bg-[#0B1220] pl-7 pr-2 text-xs text-slate-100 placeholder-slate-500 focus:border-[#3B82F6] focus:outline-none"
+                />
+              </div>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="h-7 rounded border border-[#26364B] bg-[#0B1220] px-2 text-xs text-slate-200 focus:border-[#3B82F6] focus:outline-none"
+              >
+                <option value="">All Statuses</option>
+                <option value="under_investigation">Investigating</option>
+                <option value="open">Open</option>
+                <option value="contained">Contained</option>
+                <option value="resolved">Resolved</option>
+              </select>
+            </div>
+          )}
         </div>
 
-        {/* Incidents Tab */}
+        {/* Incident Queue + Detail Split */}
         {tab === 'incidents' && (
-          <div className="space-y-3">
-            {incidents.length === 0 ? (
-              <EmptyState icon={CheckCircle2} title="No security incidents" description="Your simulated network is clean." />
-            ) : (
-              incidents.map((inc) => (
-                <div
-                  key={inc.id}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-obsidian/70 p-4"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-white">{inc.device_id}</span>
-                      <span className="text-xs text-slate-300">{inc.attack_category}</span>
-                      <RiskScorePill score={inc.risk_score} />
-                      <SeverityBadge severity={inc.severity} />
-                      <StatusBadge status={inc.status} />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="overflow-x-auto lg:col-span-7">
+              {filteredIncidents.length === 0 ? (
+                <EmptyState icon={CheckCircle2} title="No matching incidents" description="Adjust filters or simulate a scenario." />
+              ) : (
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#26364B] text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                      <th className="pb-2 pr-3">ID</th>
+                      <th className="pb-2 pr-3">Device</th>
+                      <th className="pb-2 pr-3">Category</th>
+                      <th className="pb-2 pr-3">Priority</th>
+                      <th className="pb-2 pr-3">Risk</th>
+                      <th className="pb-2">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#26364B]">
+                    {filteredIncidents.map((inc) => {
+                      const active = selectedIncident?.id === inc.id;
+                      return (
+                        <tr
+                          key={inc.id}
+                          onClick={() => setSelectedId(inc.id)}
+                          className={`cursor-pointer transition-colors ${active ? 'bg-[#16243A]' : 'hover:bg-[#16243A]/60'}`}
+                        >
+                          <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-400">#{inc.id}</td>
+                          <td className="py-2.5 pr-3 font-mono font-medium text-white">{inc.device_id}</td>
+                          <td className="py-2.5 pr-3 text-slate-300">{inc.attack_category}</td>
+                          <td className="py-2.5 pr-3">
+                            <SeverityBadge severity={inc.severity} />
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <RiskScorePill score={inc.risk_score} />
+                          </td>
+                          <td className="py-2.5">
+                            <StatusBadge status={inc.status} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {/* Selected Incident Evidence & Response Panel */}
+            <div className="soc-subpanel rounded-md p-4 lg:col-span-5">
+              {selectedIncident ? (
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-2 border-b border-[#26364B] pb-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[11px] text-[#3B82F6]">INCIDENT #{selectedIncident.id}</span>
+                        <SeverityBadge severity={selectedIncident.severity} />
+                        <StatusBadge status={selectedIncident.status} />
+                      </div>
+                      <h3 className="mt-1 text-sm font-semibold text-white">{selectedIncident.title}</h3>
+                      <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                        {selectedIncident.src_ip} → {selectedIncident.dst_ip}
+                      </p>
                     </div>
-                    <p className="mt-1.5 font-mono text-[11px] text-slate-400">
-                      #{inc.id} • {inc.src_ip} → {inc.dst_ip} • {formatDateTime(inc.created_at)}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-400">{inc.recommended_action}</p>
+                    <RiskScorePill score={selectedIncident.risk_score} />
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div>
+                    <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      Observed Evidence
+                    </p>
+                    {(selectedIncident.detected_anomalies || []).length > 0 ? (
+                      <ul className="space-y-1 text-xs text-slate-300">
+                        {selectedIncident.detected_anomalies.map((item, i) => (
+                          <li key={i} className="flex items-start gap-2">
+                            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400" />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-slate-500">No discrete anomalies attached.</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      Response Recommendation
+                    </p>
+                    <p className="rounded border border-[#26364B] bg-[#111C2E] p-2.5 text-xs text-slate-200">
+                      {selectedIncident.recommended_action}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      <Clock className="h-3 w-3" /> Incident Timeline
+                    </p>
+                    <div className="space-y-1.5 border-l border-[#26364B] pl-3 text-[11px]">
+                      <div>
+                        <span className="font-mono text-slate-400">{formatDateTime(selectedIncident.created_at)}</span>
+                        <p className="text-slate-200">Incident opened by detection pipeline</p>
+                      </div>
+                      {incidentTimeline.map((log) => (
+                        <div key={log.id}>
+                          <span className="font-mono text-slate-400">{formatDateTime(log.timestamp)}</span>
+                          <p className="text-slate-300">
+                            <span className="font-mono text-[#93C5FD]">{log.action_type}</span> — {log.details}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 border-t border-[#26364B] pt-3">
                     <button
-                      onClick={() => navigate(`/investigation?incident=${inc.id}`)}
-                      className="rounded-lg border border-violet-500/35 bg-violet-500/10 px-2.5 py-1.5 text-[11px] font-medium text-violet-200 hover:bg-violet-500/20"
+                      onClick={() => navigate(`/investigation?incident=${selectedIncident.id}`)}
+                      className="rounded border border-[#3B82F6]/40 bg-[#3B82F6]/15 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-[#3B82F6]/25"
                     >
-                      Report
+                      Open Investigation
                     </button>
                     <button
                       disabled={busy !== ''}
                       onClick={() =>
                         runAction(
-                          `q-${inc.id}`,
-                          () => api.quarantine(inc.device_id, inc.id, false),
-                          'Device Quarantined',
-                          `${inc.device_id} isolated in simulation.`
+                          `q-${selectedIncident.id}`,
+                          () => api.quarantine(selectedIncident.device_id, selectedIncident.id, false),
+                          'Device Quarantined (Simulated)',
+                          `${selectedIncident.device_id} isolated.`
                         )
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/15 px-2.5 py-1.5 text-[11px] font-medium text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
+                      className="rounded border border-rose-500/35 bg-rose-500/15 px-2.5 py-1.5 text-[11px] font-medium text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
                     >
-                      <ShieldAlert className="h-3 w-3" /> Quarantine
+                      Quarantine
                     </button>
                     <button
                       disabled={busy !== ''}
                       onClick={() =>
                         runAction(
-                          `b-${inc.id}`,
-                          () => api.blockIp(inc.dst_ip, inc.id, false),
-                          'IP Blocked',
-                          `${inc.dst_ip} blocked in simulated firewall.`
+                          `b-${selectedIncident.id}`,
+                          () => api.blockIp(selectedIncident.dst_ip, selectedIncident.id, false),
+                          'IP Blocked (Simulated)',
+                          `${selectedIncident.dst_ip} added to denylist.`
                         )
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-amber-500/35 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
+                      className="rounded border border-amber-500/35 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
                     >
-                      <Ban className="h-3 w-3" /> Block IP
+                      Block IP
                     </button>
-                    {inc.status !== 'resolved' && (
+                    {selectedIncident.status !== 'resolved' && (
                       <button
                         disabled={busy !== ''}
                         onClick={() =>
                           runAction(
-                            `r-${inc.id}`,
-                            () => api.resolveIncident(inc.id, 'resolved'),
+                            `r-${selectedIncident.id}`,
+                            () => api.resolveIncident(selectedIncident.id, 'resolved'),
                             'Incident Resolved',
-                            `Incident #${inc.id} marked resolved.`
+                            `Incident #${selectedIncident.id} marked resolved.`
                           )
                         }
-                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+                        className="rounded border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
                       >
-                        <CheckCircle2 className="h-3 w-3" /> Resolve
+                        Resolve
                       </button>
                     )}
                   </div>
                 </div>
-              ))
-            )}
+              ) : (
+                <EmptyState icon={ShieldCheck} title="Select an incident" description="Choose an incident from the queue to inspect evidence and actions." />
+              )}
+            </div>
           </div>
         )}
 
-        {/* Quarantined Devices Tab */}
         {tab === 'quarantined' && (
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {quarantined_devices.length === 0 ? (
-              <EmptyState icon={ShieldCheck} title="No devices quarantined" description="Quarantined endpoints will appear here." />
+              <EmptyState icon={ShieldCheck} title="No devices quarantined" description="Simulated quarantined endpoints appear here." />
             ) : (
               quarantined_devices.map((dev) => (
-                <div key={dev.id} className="flex items-center justify-between rounded-xl border border-rose-500/25 bg-obsidian/70 p-4">
+                <div key={dev.id} className="flex items-center justify-between rounded border border-rose-500/30 bg-[#0B1220] p-3.5">
                   <div>
-                    <p className="font-mono text-sm font-semibold text-white">{dev.id}</p>
-                    <p className="text-xs text-slate-400">
-                      {dev.ip_address} • {dev.department} • Owner: {dev.owner}
+                    <p className="font-mono text-xs font-semibold text-white">{dev.id}</p>
+                    <p className="text-[11px] text-slate-400">
+                      {dev.ip_address} · {dev.department} · Owner: {dev.owner}
                     </p>
                   </div>
                   <button
@@ -221,9 +364,9 @@ export default function ResponsePage({ refreshKey, onGlobalRefresh, notify }) {
                         `${dev.id} restored to online status.`
                       )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25"
+                    className="inline-flex items-center gap-1.5 rounded border border-emerald-500/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25"
                   >
-                    <Unlock className="h-3.5 w-3.5" /> Release Device
+                    <Unlock className="h-3.5 w-3.5" /> Release
                   </button>
                 </div>
               ))
@@ -231,19 +374,18 @@ export default function ResponsePage({ refreshKey, onGlobalRefresh, notify }) {
           </div>
         )}
 
-        {/* Blocked IPs Tab */}
         {tab === 'blocked' && (
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {blocked_ips.length === 0 ? (
-              <EmptyState icon={Ban} title="No blocked IPs" description="Simulated firewall rules will appear here." />
+              <EmptyState icon={Ban} title="No blocked IPs" description="Simulated firewall rules appear here." />
             ) : (
               blocked_ips.map((item) => (
-                <div key={item.id} className="flex items-center justify-between rounded-xl border border-slate-800 bg-obsidian/70 p-4">
+                <div key={item.id} className="flex items-center justify-between rounded border border-[#26364B] bg-[#0B1220] p-3.5">
                   <div>
-                    <p className="font-mono text-sm font-semibold text-rose-300">{item.ip_address}</p>
-                    <p className="text-xs text-slate-400">{item.reason}</p>
-                    <p className="mt-1 font-mono text-[10px] text-slate-500">
-                      Blocked by {item.blocked_by} • {formatDateTime(item.created_at)}
+                    <p className="font-mono text-xs font-semibold text-rose-300">{item.ip_address}</p>
+                    <p className="text-[11px] text-slate-400">{item.reason}</p>
+                    <p className="mt-0.5 font-mono text-[10px] text-slate-500">
+                      Blocked by {item.blocked_by} · {formatDateTime(item.created_at)}
                     </p>
                   </div>
                   <button
@@ -253,10 +395,10 @@ export default function ResponsePage({ refreshKey, onGlobalRefresh, notify }) {
                         `unb-${item.id}`,
                         () => api.blockIp(item.ip_address, item.incident_id, true),
                         'IP Unblocked',
-                        `${item.ip_address} removed from simulated firewall.`
+                        `${item.ip_address} removed from simulated denylist.`
                       )
                     }
-                    className="rounded-lg border border-slate-700 bg-surface px-3 py-1.5 text-xs text-slate-200 hover:border-cyan-500/40"
+                    className="rounded border border-[#26364B] bg-[#111C2E] px-3 py-1.5 text-xs text-slate-200 hover:border-[#3B82F6]/50"
                   >
                     Unblock
                   </button>
@@ -266,29 +408,27 @@ export default function ResponsePage({ refreshKey, onGlobalRefresh, notify }) {
           </div>
         )}
 
-        {/* Restricted Sessions Tab */}
         {tab === 'restricted' && (
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {restricted_sessions.length === 0 ? (
-              <EmptyState icon={UserX} title="No restricted sessions" description="Sessions with Zero-Trust step-up checks appear here." />
+              <EmptyState icon={UserX} title="No restricted sessions" description="Sessions under step-up verification appear here." />
             ) : (
               restricted_sessions.map((item) => (
-                <div key={item.id} className="rounded-xl border border-amber-500/25 bg-obsidian/70 p-4">
+                <div key={item.id} className="rounded border border-amber-500/30 bg-[#0B1220] p-3.5">
                   <div className="flex items-center justify-between">
-                    <p className="font-mono text-sm font-semibold text-white">
+                    <p className="font-mono text-xs font-semibold text-white">
                       {item.device_id} <span className="text-slate-400">({item.user_name})</span>
                     </p>
                     <StatusBadge status={item.status} />
                   </div>
-                  <p className="mt-1 text-xs text-slate-400">{item.reason}</p>
-                  <p className="mt-1 font-mono text-[10px] text-slate-500">{formatDateTime(item.created_at)}</p>
+                  <p className="mt-1 text-[11px] text-slate-400">{item.reason}</p>
+                  <p className="mt-0.5 font-mono text-[10px] text-slate-500">{formatDateTime(item.created_at)}</p>
                 </div>
               ))
             )}
           </div>
         )}
 
-        {/* Audit Logs Tab */}
         {tab === 'audit' && (
           <div className="overflow-x-auto">
             {audit_logs.length === 0 ? (
@@ -296,30 +436,26 @@ export default function ResponsePage({ refreshKey, onGlobalRefresh, notify }) {
             ) : (
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-500">
-                    <th className="pb-2.5 pr-3">Timestamp</th>
-                    <th className="pb-2.5 pr-3">Actor</th>
-                    <th className="pb-2.5 pr-3">Action</th>
-                    <th className="pb-2.5 pr-3">Target</th>
-                    <th className="pb-2.5 pr-3">Severity</th>
-                    <th className="pb-2.5">Details</th>
+                  <tr className="border-b border-[#26364B] text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="pb-2 pr-3">Timestamp</th>
+                    <th className="pb-2 pr-3">Actor</th>
+                    <th className="pb-2 pr-3">Action</th>
+                    <th className="pb-2 pr-3">Target</th>
+                    <th className="pb-2 pr-3">Severity</th>
+                    <th className="pb-2">Details</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70">
+                <tbody className="divide-y divide-[#26364B]/70">
                   {audit_logs.map((log) => (
-                    <tr key={log.id} className="hover:bg-slate-800/35">
-                      <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-400">
-                        {formatDateTime(log.timestamp)}
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono text-cyan-300">{log.actor}</td>
-                      <td className="py-2.5 pr-3 font-mono text-[11px] font-medium text-slate-200">
-                        {log.action_type}
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono text-slate-300">{log.target}</td>
-                      <td className="py-2.5 pr-3">
+                    <tr key={log.id} className="hover:bg-[#16243A]/60">
+                      <td className="py-2 pr-3 font-mono text-[11px] text-slate-400">{formatDateTime(log.timestamp)}</td>
+                      <td className="py-2 pr-3 font-mono text-[#93C5FD]">{log.actor}</td>
+                      <td className="py-2 pr-3 font-mono text-[11px] font-medium text-slate-200">{log.action_type}</td>
+                      <td className="py-2 pr-3 font-mono text-slate-300">{log.target}</td>
+                      <td className="py-2 pr-3">
                         <SeverityBadge severity={log.severity} />
                       </td>
-                      <td className="py-2.5 text-slate-400">{log.details}</td>
+                      <td className="py-2 text-slate-400">{log.details}</td>
                     </tr>
                   ))}
                 </tbody>

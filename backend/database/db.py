@@ -135,8 +135,103 @@ def init_db() -> None:
             incident_id INTEGER,
             severity TEXT NOT NULL DEFAULT 'Info'
         );
+
+        CREATE TABLE IF NOT EXISTS agent_configs (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            role TEXT NOT NULL,
+            instructions TEXT NOT NULL,
+            permissions_json TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS app_settings (
+            key TEXT PRIMARY KEY,
+            value_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
         """
     )
+    now = datetime.now(timezone.utc).isoformat()
+    default_agents = [
+        (
+            "network_analyst",
+            "Network Analyst",
+            "L1 Packet & Flow Telemetry Specialist",
+            "Inspect source/destination IPs, ports, protocols, packet rates, and external egress indicators against known threat signatures.",
+            json.dumps(["read:network_events", "read:devices", "flag:external_ip"]),
+            1,
+            now,
+        ),
+        (
+            "behaviour_analyst",
+            "Behaviour Analyst",
+            "UEBA & Baseline Deviation Specialist",
+            "Compare observed outbound transfer volumes, connection frequencies, off-hours activity, and failed logins against per-device baselines.",
+            json.dumps(["read:device_baselines", "read:feature_deviations", "score:anomaly"]),
+            1,
+            now,
+        ),
+        (
+            "coordinator",
+            "Coordinator Agent",
+            "Zero-Trust Synthesis & Response Lead",
+            "Correlate Network and Behaviour findings, compute Zero-Trust risk confidence, and produce actionable containment recommendations.",
+            json.dumps(["read:all_findings", "propose:containment", "write:investigations"]),
+            1,
+            now,
+        ),
+    ]
+    cur.executemany(
+        """
+        INSERT OR IGNORE INTO agent_configs (id, name, role, instructions, permissions_json, enabled, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        default_agents,
+    )
+
+    default_settings = [
+        (
+            "profile",
+            json.dumps({
+                "name": "Lead SOC Analyst",
+                "email": "soc-ops@defendly.local",
+                "role": "Senior Security Engineer",
+                "timezone": "UTC",
+            }),
+            now,
+        ),
+        (
+            "notifications",
+            json.dumps({
+                "high_severity_alerts": True,
+                "medium_severity_alerts": True,
+                "quarantine_notifications": True,
+                "digest_interval_mins": 15,
+            }),
+            now,
+        ),
+        (
+            "monitoring",
+            json.dumps({
+                "high_risk_threshold": 71,
+                "medium_risk_threshold": 31,
+                "auto_investigate": True,
+                "live_feed_interval_ms": 3500,
+                "simulation_banner": True,
+            }),
+            now,
+        ),
+    ]
+    cur.executemany(
+        """
+        INSERT OR IGNORE INTO app_settings (key, value_json, updated_at)
+        VALUES (?, ?, ?)
+        """,
+        default_settings,
+    )
+
     conn.commit()
     conn.close()
 

@@ -4,15 +4,12 @@ export default {
   theme: {
     extend: {
       colors: {
-        obsidian: '#060A12',
-        surface: '#0C1220',
-        card: '#101829',
-        'card-hover': '#141F35',
-        border: '#1E293B',
-        cyan: {
-          400: '#22D3EE',
-          500: '#06B6D4',
-        },
+        obsidian: '#0B1220',
+        surface: '#0F172A',
+        card: '#111C2E',
+        'card-hover': '#16243A',
+        border: '#26364B',
+        accent: '#3B82F6',
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],

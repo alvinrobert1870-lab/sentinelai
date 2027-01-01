@@ -15,30 +15,34 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import {
-  Monitor,
-  ShieldAlert,
-  ShieldCheck,
   Activity,
+  AlertTriangle,
   ArrowRight,
   Ban,
+  CheckCircle2,
+  Cpu,
+  Monitor,
+  Server,
+  ShieldAlert,
+  ShieldCheck,
   Zap,
-  AlertTriangle,
 } from 'lucide-react';
-import { api, formatDateTime, formatTime } from '../services/api';
+import { api, formatBytesMB, formatDateTime, formatTime } from '../services/api';
 import {
-  StatCard,
-  SeverityBadge,
-  StatusBadge,
-  RiskScorePill,
-  LoadingState,
-  ErrorBanner,
   EmptyState,
+  ErrorBanner,
+  LoadingState,
+  PageHeader,
+  RiskScorePill,
+  SeverityBadge,
+  StatCard,
+  StatusBadge,
 } from '../components/ui';
 
 const RISK_COLORS = {
   Low: '#10B981',
   Medium: '#F59E0B',
-  High: '#F43F5E',
+  High: '#EF4444',
 };
 
 const QUICK_SIM_BUTTONS = [
@@ -51,12 +55,12 @@ const QUICK_SIM_BUTTONS = [
 const ChartTooltip = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-lg border border-slate-700 bg-obsidian/95 px-3 py-2 text-xs shadow-xl">
+    <div className="rounded border border-[#26364B] bg-[#0B1220] px-2.5 py-2 text-[11px] shadow-lg">
       <p className="mb-1 font-mono text-[10px] text-slate-400">{label}</p>
       {payload.map((entry) => (
-        <p key={entry.dataKey} className="flex items-center justify-between gap-4 font-mono text-[11px]">
+        <p key={entry.dataKey} className="flex items-center justify-between gap-4 font-mono">
           <span style={{ color: entry.color }}>{entry.name}:</span>
-          <span className="font-semibold text-slate-100">{entry.value}</span>
+          <span className="font-semibold text-white">{entry.value}</span>
         </p>
       ))}
     </div>
@@ -65,6 +69,8 @@ const ChartTooltip = ({ active, payload, label }) => {
 
 export default function OverviewPage({ refreshKey, onGlobalRefresh, notify }) {
   const [data, setData] = useState(null);
+  const [devices, setDevices] = useState([]);
+  const [health, setHealth] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busySim, setBusySim] = useState(null);
@@ -73,8 +79,10 @@ export default function OverviewPage({ refreshKey, onGlobalRefresh, notify }) {
   const load = useCallback(async () => {
     try {
       setError('');
-      const res = await api.overview();
-      setData(res);
+      const [ov, devRes, healthRes] = await Promise.all([api.overview(), api.devices(), api.health()]);
+      setData(ov);
+      setDevices(devRes.devices || []);
+      setHealth(healthRes);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -92,7 +100,7 @@ export default function OverviewPage({ refreshKey, onGlobalRefresh, notify }) {
       const res = await api.simulate(scenarioId);
       notify?.({
         type: res?.risk?.severity === 'High' ? 'error' : 'warning',
-        title: `Attack Simulated: ${res?.ml_result?.attack_category}`,
+        title: `Simulated ${res?.ml_result?.attack_category}`,
         message: `${res?.event?.device_id} scored ${res?.risk?.risk_score}/100 (${res?.risk?.severity}).`,
       });
       await load();
@@ -104,16 +112,16 @@ export default function OverviewPage({ refreshKey, onGlobalRefresh, notify }) {
     }
   };
 
-  if (loading && !data) return <LoadingState label="Loading SOC overview..." />;
+  if (loading && !data) return <LoadingState label="Loading security overview..." />;
   if (error && !data) return <ErrorBanner message={error} onRetry={load} />;
 
   const { posture, kpis, risk_distribution, attack_categories, timeline, recent_incidents } = data;
 
   const postureStyles = {
-    Critical: 'border-rose-500/40 bg-rose-500/10 text-rose-200',
-    Elevated: 'border-amber-500/40 bg-amber-500/10 text-amber-200',
-    Guarded: 'border-cyan-500/40 bg-cyan-500/10 text-cyan-200',
-    Healthy: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200',
+    Critical: 'border-rose-500/35 bg-rose-500/10 text-rose-200',
+    Elevated: 'border-amber-500/35 bg-amber-500/10 text-amber-200',
+    Guarded: 'border-[#3B82F6]/35 bg-[#3B82F6]/10 text-[#93C5FD]',
+    Healthy: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200',
   };
 
   const chartTimeline = (timeline || []).map((t) => ({
@@ -124,151 +132,126 @@ export default function OverviewPage({ refreshKey, onGlobalRefresh, notify }) {
   }));
 
   return (
-    <div className="space-y-6">
-      {/* Header & Security Posture */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">Security Overview</h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Real-time Zero-Trust posture across monitored endpoints, ML detections, and active incidents.
-          </p>
-        </div>
-        <div
-          className={`flex items-center gap-3 rounded-xl border px-4 py-2.5 text-xs font-medium ${
-            postureStyles[posture.status] || postureStyles.Healthy
-          }`}
-        >
-          {posture.status === 'Healthy' ? (
-            <ShieldCheck className="h-4 w-4 shrink-0" />
-          ) : (
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-          )}
-          <div>
-            <p className="text-[10px] uppercase tracking-wider opacity-75">Network Posture: {posture.status}</p>
-            <p className="font-semibold">{posture.label}</p>
+    <div className="space-y-4">
+      <PageHeader
+        title="Security Overview"
+        subtitle="Zero-Trust posture across monitored endpoints, dual-model ML detections, and incident queues."
+        badge={
+          <span className="rounded border border-[#26364B] bg-[#111C2E] px-2 py-0.5 font-mono text-[10px] text-slate-400">
+            SIMULATED TELEMETRY
+          </span>
+        }
+        actions={
+          <div className={`flex items-center gap-2 rounded border px-3 py-1.5 text-xs ${postureStyles[posture.status] || postureStyles.Healthy}`}>
+            {posture.status === 'Healthy' ? (
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span className="font-semibold">{posture.status}:</span>
+            <span className="opacity-90">{posture.label}</span>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       {error && <ErrorBanner message={error} onRetry={load} />}
 
-      {/* KPI Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* KPI Row */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          title="Connected Devices"
+          title="Monitored Devices"
           value={kpis.total_devices}
-          subtitle={`${kpis.quarantined_devices} quarantined • ${kpis.restricted_devices} restricted`}
+          subtitle={`${kpis.quarantined_devices} quarantined · ${kpis.restricted_devices} restricted`}
           icon={Monitor}
-          accent="cyan"
+          accent="blue"
         />
         <StatCard
-          title="Active Threats"
+          title="Active Incidents"
           value={kpis.active_threats}
-          subtitle={`${kpis.high_risk_active} high-severity requiring action`}
+          subtitle={`${kpis.high_risk_active} high-severity open`}
           icon={ShieldAlert}
           accent={kpis.active_threats > 0 ? 'rose' : 'emerald'}
         />
         <StatCard
-          title="Zero-Trust Score"
+          title="Fleet Trust Score"
           value={`${kpis.avg_trust_score}%`}
-          subtitle="Fleet-wide continuous trust avg"
+          subtitle="Zero-Trust continuous average"
           icon={ShieldCheck}
           accent="emerald"
         />
         <StatCard
-          title="Traffic Split"
+          title="Flagged Flows"
           value={`${kpis.suspicious_events}/${kpis.total_events}`}
-          subtitle={`${kpis.normal_events} benign • ${kpis.blocked_ips} IPs blocked`}
+          subtitle={`${kpis.normal_events} benign · ${kpis.blocked_ips} IPs blocked`}
           icon={Activity}
           accent="amber"
         />
       </div>
 
-      {/* Interactive Demo Strip */}
-      <div className="soc-panel rounded-xl p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Zap className="h-4 w-4 text-cyan-400" />
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
-              Interactive Attack Simulation (Full Detection → Investigation Pipeline)
-            </h2>
-          </div>
-          <span className="font-mono text-[10px] text-slate-500">All responses simulated locally</span>
-        </div>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          {QUICK_SIM_BUTTONS.map((btn) => (
-            <button
-              key={btn.id}
-              disabled={busySim !== null}
-              onClick={() => handleQuickSim(btn.id)}
-              className="group flex items-center justify-between rounded-lg border border-slate-800 bg-obsidian/70 px-3.5 py-2.5 text-left transition hover:border-cyan-500/40 hover:bg-card-hover disabled:opacity-60"
-            >
-              <div>
-                <p className="text-xs font-semibold text-slate-100 group-hover:text-cyan-200">{btn.label}</p>
-                <p className="text-[11px] text-slate-500">{btn.sub}</p>
-              </div>
-              <span className="font-mono text-[10px] font-semibold text-cyan-400">
-                {busySim === btn.id ? '...' : 'Launch →'}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="soc-panel rounded-xl p-5 lg:col-span-8">
-          <div className="mb-4 flex items-center justify-between">
+      {/* Charts Row: Traffic/Risk Trends + Severity Distribution */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="soc-panel rounded-md p-4 lg:col-span-8">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#26364B] pb-2.5">
             <div>
-              <h2 className="text-sm font-semibold text-white">Risk & Anomaly Timeline</h2>
-              <p className="text-xs text-slate-400">Last 20 analyzed network telemetry flows</p>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+                Network Risk & Anomaly Trends
+              </h2>
+              <p className="text-[11px] text-slate-400">Last 20 inspected telemetry flows (Risk Score vs Isolation Forest)</p>
             </div>
             <div className="flex items-center gap-4 text-[11px] text-slate-400">
               <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-rose-400" /> Risk Score
+                <span className="h-2 w-2 rounded-sm bg-rose-500" /> Risk Score
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-cyan-400" /> IF Anomaly
+                <span className="h-2 w-2 rounded-sm bg-[#3B82F6]" /> IF Anomaly
               </span>
             </div>
           </div>
-          <div className="h-64">
+          <div className="h-60">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chartTimeline} margin={{ top: 6, right: 10, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="riskGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#F43F5E" stopOpacity={0.35} />
-                    <stop offset="100%" stopColor="#F43F5E" stopOpacity={0.0} />
-                  </linearGradient>
-                  <linearGradient id="anomGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#22D3EE" stopOpacity={0.28} />
-                    <stop offset="100%" stopColor="#22D3EE" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" />
+              <AreaChart data={chartTimeline} margin={{ top: 6, right: 8, left: -22, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#1E2D42" />
                 <XAxis dataKey="time" stroke="#64748B" fontSize={10} tickLine={false} />
                 <YAxis domain={[0, 100]} stroke="#64748B" fontSize={10} tickLine={false} />
                 <Tooltip content={<ChartTooltip />} />
-                <Area type="monotone" dataKey="risk" name="Risk" stroke="#F43F5E" strokeWidth={2} fill="url(#riskGrad)" />
-                <Area type="monotone" dataKey="anomaly" name="Anomaly" stroke="#22D3EE" strokeWidth={2} fill="url(#anomGrad)" />
+                <Area
+                  type="monotone"
+                  dataKey="risk"
+                  name="Risk Score"
+                  stroke="#EF4444"
+                  strokeWidth={1.75}
+                  fill="#EF4444"
+                  fillOpacity={0.08}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="anomaly"
+                  name="IF Anomaly"
+                  stroke="#3B82F6"
+                  strokeWidth={1.75}
+                  fill="#3B82F6"
+                  fillOpacity={0.08}
+                />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="soc-panel rounded-xl p-5 lg:col-span-4">
-          <h2 className="text-sm font-semibold text-white">Risk Distribution</h2>
-          <p className="text-xs text-slate-400">Event breakdown by Zero-Trust threshold</p>
-          <div className="h-48">
+        <div className="soc-panel rounded-md p-4 lg:col-span-4">
+          <div className="mb-3 border-b border-[#26364B] pb-2.5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200">Severity Distribution</h2>
+            <p className="text-[11px] text-slate-400">Flow breakdown by Zero-Trust threshold</p>
+          </div>
+          <div className="h-44">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={risk_distribution}
                   dataKey="value"
                   nameKey="name"
-                  innerRadius={52}
-                  outerRadius={76}
-                  paddingAngle={4}
+                  innerRadius={46}
+                  outerRadius={68}
+                  paddingAngle={2}
                   strokeWidth={0}
                 >
                   {risk_distribution.map((entry) => (
@@ -279,90 +262,72 @@ export default function OverviewPage({ refreshKey, onGlobalRefresh, notify }) {
               </PieChart>
             </ResponsiveContainer>
           </div>
-          <div className="mt-2 space-y-2">
+          <div className="mt-2 divide-y divide-[#26364B] border-t border-[#26364B]">
             {risk_distribution.map((item) => (
-              <div key={item.severity} className="flex items-center justify-between text-xs">
+              <div key={item.severity} className="flex items-center justify-between py-1.5 text-xs">
                 <span className="flex items-center gap-2 text-slate-300">
-                  <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: RISK_COLORS[item.severity] }} />
+                  <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: RISK_COLORS[item.severity] }} />
                   {item.name}
                 </span>
-                <span className="font-mono font-semibold text-slate-100">{item.value}</span>
+                <span className="font-mono font-semibold text-white">{item.value}</span>
               </div>
             ))}
           </div>
         </div>
       </div>
 
-      {/* Bottom Row: Attack Categories & Recent Incidents */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="soc-panel rounded-xl p-5 lg:col-span-4">
-          <h2 className="text-sm font-semibold text-white">Detected Attack Categories</h2>
-          <p className="mb-4 text-xs text-slate-400">Random Forest threat classifications</p>
-          {attack_categories.length === 0 ? (
-            <EmptyState icon={ShieldCheck} title="No malicious traffic" description="Trigger a simulation to populate detections." />
-          ) : (
-            <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={attack_categories} layout="vertical" margin={{ left: 10, right: 16 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" horizontal={false} />
-                  <XAxis type="number" allowDecimals={false} stroke="#64748B" fontSize={10} />
-                  <YAxis type="category" dataKey="category" stroke="#94A3B8" fontSize={11} width={108} />
-                  <Tooltip content={<ChartTooltip />} />
-                  <Bar dataKey="count" name="Events" fill="#A78BFA" radius={[0, 6, 6, 0]} barSize={18} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </div>
-
-        <div className="soc-panel rounded-xl p-5 lg:col-span-8">
-          <div className="mb-4 flex items-center justify-between">
+      {/* Middle Row: Recent Incidents + Attack Categories */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="soc-panel rounded-md p-4 lg:col-span-8">
+          <div className="mb-3 flex items-center justify-between border-b border-[#26364B] pb-2.5">
             <div>
-              <h2 className="text-sm font-semibold text-white">Recent Security Incidents</h2>
-              <p className="text-xs text-slate-400">Click an incident to open its AI Investigation report</p>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200">Recent Security Incidents</h2>
+              <p className="text-[11px] text-slate-400">Select any row to open the structured Investigation workspace</p>
             </div>
             <button
-              onClick={() => navigate('/response')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-cyan-400 hover:text-cyan-300"
+              onClick={() => navigate('/incidents')}
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#3B82F6] hover:text-[#60A5FA]"
             >
-              Response Centre <ArrowRight className="h-3.5 w-3.5" />
+              View All Incidents <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
 
           {recent_incidents.length === 0 ? (
-            <EmptyState icon={Ban} title="No incidents logged" description="System telemetry is currently clean." />
+            <EmptyState icon={Ban} title="No incidents logged" description="Telemetry is currently within baseline." />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-500">
-                    <th className="pb-2.5 pr-3">Device</th>
-                    <th className="pb-2.5 pr-3">Category</th>
-                    <th className="pb-2.5 pr-3">Risk</th>
-                    <th className="pb-2.5 pr-3">Severity</th>
-                    <th className="pb-2.5 pr-3">Status</th>
-                    <th className="pb-2.5 text-right">Time</th>
+                  <tr className="border-b border-[#26364B] text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="pb-2 pr-3">ID</th>
+                    <th className="pb-2 pr-3">Device</th>
+                    <th className="pb-2 pr-3">Category</th>
+                    <th className="pb-2 pr-3">Risk</th>
+                    <th className="pb-2 pr-3">Severity</th>
+                    <th className="pb-2 pr-3">Status</th>
+                    <th className="pb-2 text-right">Detected</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70">
+                <tbody className="divide-y divide-[#26364B]/70">
                   {recent_incidents.map((inc) => (
                     <tr
                       key={inc.id}
                       onClick={() => navigate(`/investigation?incident=${inc.id}`)}
-                      className="cursor-pointer transition hover:bg-slate-800/40"
+                      className="cursor-pointer transition-colors hover:bg-[#16243A]"
                     >
-                      <td className="py-3 pr-3 font-mono font-medium text-slate-100">{inc.device_id}</td>
-                      <td className="py-3 pr-3 text-slate-300">{inc.attack_category}</td>
-                      <td className="py-3 pr-3">
+                      <td className="py-2 pr-3 font-mono text-[11px] text-slate-400">#{inc.id}</td>
+                      <td className="py-2 pr-3 font-mono font-medium text-white">{inc.device_id}</td>
+                      <td className="py-2 pr-3 text-slate-300">{inc.attack_category}</td>
+                      <td className="py-2 pr-3">
                         <RiskScorePill score={inc.risk_score} />
                       </td>
-                      <td className="py-3 pr-3">
+                      <td className="py-2 pr-3">
                         <SeverityBadge severity={inc.severity} />
                       </td>
-                      <td className="py-3 pr-3">
+                      <td className="py-2 pr-3">
                         <StatusBadge status={inc.status} />
                       </td>
-                      <td className="py-3 text-right font-mono text-[11px] text-slate-400">
+                      <td className="py-2 text-right font-mono text-[11px] text-slate-400">
                         {formatDateTime(inc.created_at)}
                       </td>
                     </tr>
@@ -371,6 +336,134 @@ export default function OverviewPage({ refreshKey, onGlobalRefresh, notify }) {
               </table>
             </div>
           )}
+        </div>
+
+        <div className="soc-panel rounded-md p-4 lg:col-span-4">
+          <div className="mb-3 border-b border-[#26364B] pb-2.5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200">Attack Classifications</h2>
+            <p className="text-[11px] text-slate-400">Random Forest non-benign detections</p>
+          </div>
+          {attack_categories.length === 0 ? (
+            <EmptyState icon={ShieldCheck} title="No malicious traffic" description="Run a simulation to populate detections." />
+          ) : (
+            <div className="h-52">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={attack_categories} layout="vertical" margin={{ left: 6, right: 14 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1E2D42" horizontal={false} />
+                  <XAxis type="number" allowDecimals={false} stroke="#64748B" fontSize={10} />
+                  <YAxis type="category" dataKey="category" stroke="#94A3B8" fontSize={11} width={104} />
+                  <Tooltip content={<ChartTooltip />} />
+                  <Bar dataKey="count" name="Events" fill="#3B82F6" radius={[0, 3, 3, 0]} barSize={16} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Bottom Row: Device Activity + System Health + Simulation Triggers */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="soc-panel rounded-md p-4 lg:col-span-7">
+          <div className="mb-3 flex items-center justify-between border-b border-[#26364B] pb-2.5">
+            <div>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200">Device Activity Snapshot</h2>
+              <p className="text-[11px] text-slate-400">Lowest trust endpoints and outbound volume</p>
+            </div>
+            <button
+              onClick={() => navigate('/devices')}
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#3B82F6] hover:text-[#60A5FA]"
+            >
+              Network & Devices <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#26364B] text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="pb-2 pr-3">Device</th>
+                  <th className="pb-2 pr-3">IP</th>
+                  <th className="pb-2 pr-3">Status</th>
+                  <th className="pb-2 pr-3">Trust</th>
+                  <th className="pb-2 text-right">Outbound</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#26364B]/70">
+                {devices.slice(0, 5).map((d) => (
+                  <tr key={d.id} className="hover:bg-[#16243A]/60">
+                    <td className="py-2 pr-3 font-mono font-medium text-white">{d.id}</td>
+                    <td className="py-2 pr-3 font-mono text-[11px] text-slate-400">{d.ip_address}</td>
+                    <td className="py-2 pr-3">
+                      <StatusBadge status={d.status} />
+                    </td>
+                    <td className="py-2 pr-3 font-mono text-slate-200">{d.trust_score}%</td>
+                    <td className="py-2 text-right font-mono text-slate-300">{formatBytesMB(d.total_bytes_out)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="space-y-4 lg:col-span-5">
+          {/* System Health */}
+          <div className="soc-panel rounded-md p-4">
+            <div className="mb-3 flex items-center justify-between border-b border-[#26364B] pb-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
+                <Server className="h-3.5 w-3.5 text-[#3B82F6]" /> System Health
+              </span>
+              <span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-400">
+                <CheckCircle2 className="h-3 w-3" /> {health?.status?.toUpperCase() || 'HEALTHY'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
+              <div className="soc-subpanel rounded p-2.5">
+                <span className="block text-[10px] text-slate-500">ML Bundle</span>
+                <span className="text-slate-100">{health?.ml_model?.version || 'sentinel-ml-1.0.0'}</span>
+              </div>
+              <div className="soc-subpanel rounded p-2.5">
+                <span className="block text-[10px] text-slate-500">RF Accuracy</span>
+                <span className="text-slate-100">
+                  {health?.ml_model?.accuracy ? `${(health.ml_model.accuracy * 100).toFixed(2)}%` : '—'}
+                </span>
+              </div>
+              <div className="soc-subpanel rounded p-2.5">
+                <span className="block text-[10px] text-slate-500">SQLite Store</span>
+                <span className="text-emerald-300">{health?.database || 'connected'}</span>
+              </div>
+              <div className="soc-subpanel rounded p-2.5">
+                <span className="block text-[10px] text-slate-500">Investigator</span>
+                <span className="text-[#93C5FD]">
+                  {health?.investigator?.mode === 'gemini_api' ? 'Gemini API' : 'Local Engine'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Quick Simulation Triggers */}
+          <div className="soc-panel rounded-md p-4">
+            <div className="mb-2.5 flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
+                <Zap className="h-3.5 w-3.5 text-[#3B82F6]" /> Simulated Attack Triggers
+              </span>
+              <span className="font-mono text-[10px] text-slate-500">Sandbox Only</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {QUICK_SIM_BUTTONS.map((btn) => (
+                <button
+                  key={btn.id}
+                  disabled={busySim !== null}
+                  onClick={() => handleQuickSim(btn.id)}
+                  className="flex items-center justify-between rounded border border-[#26364B] bg-[#0B1220] px-2.5 py-2 text-left transition-colors hover:border-[#3B82F6]/50 hover:bg-[#16243A] disabled:opacity-50"
+                >
+                  <div>
+                    <p className="text-[11px] font-medium text-slate-100">{btn.label}</p>
+                    <p className="text-[10px] text-slate-500">{btn.sub}</p>
+                  </div>
+                  <Cpu className="h-3 w-3 shrink-0 text-[#3B82F6]" />
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
     </div>

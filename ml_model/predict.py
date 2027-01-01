@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 from functools import lru_cache
@@ -40,6 +41,41 @@ def get_model_metrics() -> dict[str, Any]:
     if RUNTIME_METRICS_PATH.exists():
         return json.loads(RUNTIME_METRICS_PATH.read_text(encoding="utf-8"))
     return load_bundle()["metrics"]
+
+
+def validate_and_activate_bundle(raw_bytes: bytes, filename: str) -> dict[str, Any]:
+    """Validate an uploaded .pkl model bundle and activate it in runtime."""
+    if not filename.lower().endswith(".pkl"):
+        raise ValueError("Only .pkl model bundle files are supported.")
+    try:
+        bundle = joblib.load(io.BytesIO(raw_bytes))
+    except Exception as exc:
+        raise ValueError(f"Failed to deserialize pickle file: {exc}") from exc
+
+    if not isinstance(bundle, dict):
+        raise ValueError("Incompatible .pkl format: expected a dictionary bundle with rf_model, iso_model, and scaler.")
+
+    required_keys = {"rf_model", "iso_model", "scaler"}
+    missing = required_keys - set(bundle.keys())
+    if missing:
+        raise ValueError(f"Incompatible model bundle. Missing required keys: {', '.join(sorted(missing))}")
+
+    if not hasattr(bundle["rf_model"], "predict_proba") or not hasattr(bundle["iso_model"], "decision_function"):
+        raise ValueError("Uploaded models must implement predict_proba (RF) and decision_function (Isolation Forest).")
+
+    current = load_bundle()
+    bundle.setdefault("baseline_stats", current["baseline_stats"])
+    bundle.setdefault("iso_calibration", current["iso_calibration"])
+    metrics = bundle.setdefault("metrics", current["metrics"])
+    metrics["uploaded_filename"] = filename
+    metrics["model_version"] = metrics.get("model_version") or f"custom-{filename}"
+
+    RUNTIME_MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    joblib.dump(bundle, RUNTIME_MODEL_PATH)
+    RUNTIME_METRICS_PATH.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    load_bundle.cache_clear()
+    load_bundle()
+    return metrics
 
 
 def _calibrate_anomaly_score(raw_decision: float, calibration: dict[str, float]) -> float:

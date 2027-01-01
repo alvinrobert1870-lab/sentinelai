@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
 from backend.database.db import get_connection, log_audit, row_to_dict
 from backend.services.risk_engine import calculate_risk_score
 from backend.services.simulator import SCENARIOS, build_scenario_event
 from ml_model.investigator import generate_investigation_report, get_investigator_status
-from ml_model.predict import analyze_event, get_model_metrics
+from ml_model.predict import analyze_event, get_model_metrics, validate_and_activate_bundle
 
 router = APIRouter(prefix="/api", tags=["SentinelAI"])
 
@@ -823,3 +824,157 @@ def get_audit_logs(limit: int = Query(default=60, ge=1, le=200)):
     rows = conn.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
     conn.close()
     return {"audit_logs": [dict(r) for r in rows]}
+
+
+class AgentConfigPayload(BaseModel):
+    name: str
+    role: str
+    instructions: str
+    permissions: list[str]
+    enabled: bool = True
+
+
+class SettingsPayload(BaseModel):
+    profile: dict[str, Any] | None = None
+    notifications: dict[str, Any] | None = None
+    monitoring: dict[str, Any] | None = None
+
+
+@router.post("/ml/upload")
+async def upload_ml_model(file: UploadFile = File(...)):
+    raw_bytes = await file.read()
+    if len(raw_bytes) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Model file exceeds 50 MB limit.")
+    try:
+        metrics = validate_and_activate_bundle(raw_bytes, file.filename or "uploaded_model.pkl")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    conn = get_connection()
+    log_audit(
+        conn,
+        actor="SOC-Engineer",
+        action_type="MODEL_UPLOADED",
+        target=file.filename or "model.pkl",
+        details=f"Activated model bundle {metrics.get('model_version')} via Model & Agent Lab.",
+        severity="Info",
+    )
+    conn.commit()
+    conn.close()
+    return {"status": "activated", "metrics": metrics}
+
+
+@router.get("/config/agents")
+def list_agent_configs():
+    conn = get_connection()
+    rows = conn.execute("SELECT * FROM agent_configs ORDER BY id ASC").fetchall()
+    conn.close()
+    return {"agents": [row_to_dict(r) for r in rows]}
+
+
+@router.put("/config/agents/{agent_id}")
+def update_agent_config(agent_id: str, payload: AgentConfigPayload):
+    conn = get_connection()
+    existing = conn.execute("SELECT id FROM agent_configs WHERE id = ?", (agent_id,)).fetchone()
+    if not existing:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Agent '{agent_id}' not found")
+    now = datetime.now(timezone.utc).isoformat()
+    conn.execute(
+        """
+        UPDATE agent_configs
+        SET name = ?, role = ?, instructions = ?, permissions_json = ?, enabled = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (
+            payload.name,
+            payload.role,
+            payload.instructions,
+            json.dumps(payload.permissions),
+            1 if payload.enabled else 0,
+            now,
+            agent_id,
+        ),
+    )
+    log_audit(
+        conn,
+        actor="SOC-Engineer",
+        action_type="AGENT_CONFIG_UPDATED",
+        target=payload.name,
+        details=f"Updated role/instructions/permissions for {agent_id}.",
+        severity="Info",
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM agent_configs WHERE id = ?", (agent_id,)).fetchone()
+    conn.close()
+    return {"agent": row_to_dict(row)}
+
+
+@router.get("/config/settings")
+def get_settings():
+    conn = get_connection()
+    rows = conn.execute("SELECT key, value_json, updated_at FROM app_settings").fetchall()
+    conn.close()
+    out: dict[str, Any] = {}
+    for r in rows:
+        out[r["key"]] = json.loads(r["value_json"])
+    return {"settings": out}
+
+
+@router.put("/config/settings")
+def update_settings(payload: SettingsPayload):
+    conn = get_connection()
+    now = datetime.now(timezone.utc).isoformat()
+    updates = payload.model_dump(exclude_none=True)
+    for key, val in updates.items():
+        conn.execute(
+            """
+            INSERT INTO app_settings (key, value_json, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at
+            """,
+            (key, json.dumps(val), now),
+        )
+    log_audit(
+        conn,
+        actor="SOC-Engineer",
+        action_type="SETTINGS_UPDATED",
+        target="Platform-Settings",
+        details=f"Updated settings sections: {', '.join(updates.keys()) or 'none'}.",
+        severity="Info",
+    )
+    conn.commit()
+    rows = conn.execute("SELECT key, value_json FROM app_settings").fetchall()
+    conn.close()
+    return {"settings": {r["key"]: json.loads(r["value_json"]) for r in rows}}
+
+
+@router.post("/testing/evaluate")
+def evaluate_testing_sample(payload: SimulatePayload):
+    """Non-destructive dry-run evaluation for Testing Lab."""
+    if payload.scenario not in SCENARIOS:
+        raise HTTPException(status_code=400, detail=f"Unknown scenario '{payload.scenario}'.")
+    event_data = build_scenario_event(payload.scenario, payload.device_id)
+    conn = get_connection()
+    dev = conn.execute("SELECT baseline_bytes_out FROM devices WHERE id = ?", (event_data["device_id"],)).fetchone()
+    conn.close()
+    baseline_bytes = float(dev["baseline_bytes_out"]) if dev else 10.0
+
+    t0 = time.perf_counter()
+    ml_result = analyze_event(event_data)
+    risk = calculate_risk_score(
+        event=event_data,
+        ml_result=ml_result,
+        baseline_bytes_out=baseline_bytes,
+        correlated_alerts_count=1,
+    )
+    latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    return {
+        "scenario": payload.scenario,
+        "expected_malicious": payload.scenario != "normal_traffic",
+        "event": event_data,
+        "ml_result": ml_result,
+        "risk": risk,
+        "latency_ms": latency_ms,
+        "simulated": True,
+    }

@@ -55,6 +55,30 @@ export const api = {
     request('/response/resolve-incident', { method: 'POST', body: JSON.stringify({ incident_id, status, note }) }),
   responseState: () => request('/response/state'),
   auditLogs: (limit = 60) => request(`/audit-logs?limit=${limit}`),
+  uploadModel: async (file) => {
+    const form = new FormData();
+    form.append('file', file);
+    const res = await fetch(`${API_BASE}/ml/upload`, { method: 'POST', body: form });
+    if (!res.ok) {
+      let message = `Upload failed (${res.status})`;
+      try {
+        const err = await res.json();
+        if (err?.detail) message = typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail);
+      } catch {
+        // ignore
+      }
+      throw new Error(message);
+    }
+    return res.json();
+  },
+  getAgents: () => request('/config/agents'),
+  updateAgent: (agentId, payload) =>
+    request(`/config/agents/${encodeURIComponent(agentId)}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  getSettings: () => request('/config/settings'),
+  updateSettings: (payload) =>
+    request('/config/settings', { method: 'PUT', body: JSON.stringify(payload) }),
+  evaluateTest: (scenario, device_id = null) =>
+    request('/testing/evaluate', { method: 'POST', body: JSON.stringify({ scenario, device_id }) }),
 };
 
 export function formatTime(iso) {

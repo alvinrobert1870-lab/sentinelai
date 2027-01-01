@@ -4,36 +4,34 @@
 
 @layer base {
   body {
-    background-color: #060a12;
-    color: #e2e8f0;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: #0b1220;
+    color: #f8fafc;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 
-  /* Subtle dark scrollbars */
   ::-webkit-scrollbar {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: #060a12;
+    background: #0b1220;
   }
   ::-webkit-scrollbar-thumb {
-    background: #1e293b;
-    border-radius: 9999px;
+    background: #26364b;
+    border-radius: 3px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #334155;
+    background: #334863;
   }
 }
 
 .soc-panel {
-  background: linear-gradient(180deg, rgba(16, 24, 41, 0.92) 0%, rgba(12, 18, 32, 0.96) 100%);
-  border: 1px solid #1e293b;
+  background-color: #111c2e;
+  border: 1px solid #26364b;
 }
 
-.soc-grid-bg {
-  background-image:
-    linear-gradient(to right, rgba(30, 41, 59, 0.22) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(30, 41, 59, 0.22) 1px, transparent 1px);
-  background-size: 36px 36px;
+.soc-subpanel {
+  background-color: #0b1220;
+  border: 1px solid #26364b;
 }
